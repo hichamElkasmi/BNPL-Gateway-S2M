@@ -1,0 +1,249 @@
+openapi: 3.0.3
+info:
+  title: S2M BNPL Gateway API
+  version: "1.0.0"
+  description: |
+    BNPL Gateway APIs for S2M — includes BNPL Authorization, Status and GetOffers endpoints.
+servers:
+  - url: https://spx-cms.s2m.ma/future/api
+    description: Production-like server
+paths:
+  /bnpl/bnplauth:
+    post:
+      summary: BNPL Authorization (create an installment / authorization)
+      operationId: bnplAuth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StandardRequest'
+            examples:
+              bnplAuth:
+                summary: BNPL authorization request
+                value:
+                  request_id: "REQ-70001"
+                  timestamp: "2025-11-25T15:40:00Z"
+                  payload:
+                    pan: "2180006038832296"
+                    amount: 250
+                    merchant_id: "MERBH3561700000"
+                    transctx: "IS"
+                    transactiondate: "2025-11-25T15:40:00"
+                    bnpl_offer_id: 1
+                    bnpl_program: 1
+      responses:
+        '200':
+          description: Authorization processed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StandardResponseWithAuth'
+  /bnpl/status:
+    post:
+      summary: Get / Activate / Deactivate BNPL status for a card
+      operationId: bnplStatus
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusRequest'
+            examples:
+              activate:
+                value:
+                  request_id: "REQ-10001"
+                  timestamp: "2025-11-25T10:10:00Z"
+                  payload:
+                    operation: "ACTIVATE"
+                    pan: "2180006038832296"
+      responses:
+        '200':
+          description: Status response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StandardResponseWithStatus'
+  /bnpl/getoffers:
+    post:
+      summary: Get BNPL offers for a card
+      operationId: getOffers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StandardRequest'
+            examples:
+              getOffers:
+                value:
+                  request_id: "REQ-70001"
+                  timestamp: "2025-11-25T15:40:00Z"
+                  payload:
+                    pan: "2180006038832296"
+                    amount: 250
+                    merchant_id: "MERBH3561700000"
+                    entity_type: "CARD"
+                    transctx: "IS"
+      responses:
+        '200':
+          description: Offers returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StandardResponseWithOffers'
+
+components:
+  schemas:
+
+    StandardRequest:
+      type: object
+      required:
+        - request_id
+        - payload
+      properties:
+        request_id:
+          type: string
+          example: "REQ-70001"
+        timestamp:
+          type: string
+          format: date-time
+          example: "2025-11-25T15:40:00Z"
+        payload:
+          type: object
+          description: Request payload (fields vary per endpoint)
+          additionalProperties: true
+
+    StatusRequest:
+      allOf:
+        - $ref: '#/components/schemas/StandardRequest'
+        - type: object
+          properties:
+            payload:
+              type: object
+              required:
+                - operation
+                - pan
+              properties:
+                operation:
+                  type: string
+                  enum: [GET_STATUS, ACTIVATE, DEACTIVATE]
+                pan:
+                  type: string
+
+    StandardResponse:
+      type: object
+      required:
+        - request_id
+        - status
+      properties:
+        request_id:
+          type: string
+        status:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+        data:
+          nullable: true
+          description: Response data object (depends on endpoint)
+
+    StandardResponseWithStatus:
+      allOf:
+        - $ref: '#/components/schemas/StandardResponse'
+      properties:
+        data:
+          type: object
+          properties:
+            bnpl_status:
+              type: string
+              enum: [Y, N]
+
+    StandardResponseWithAuth:
+      allOf:
+        - $ref: '#/components/schemas/StandardResponse'
+      properties:
+        data:
+          type: object
+          properties:
+            reference:
+              type: string
+            authorization_code:
+              type: string
+
+    StandardResponseWithOffers:
+      allOf:
+        - $ref: '#/components/schemas/StandardResponse'
+      properties:
+        data:
+          type: object
+          properties:
+            pan:
+              type: string
+            account:
+              type: integer
+            mcc:
+              nullable: true
+              type: integer
+            bin:
+              nullable: true
+              type: integer
+            cardProgram:
+              nullable: true
+              type: string
+            amount:
+              type: number
+            transactionType:
+              nullable: true
+              type: string
+            risk:
+              type: object
+              properties:
+                exposureAmount:
+                  type: number
+                activePlans:
+                  type: integer
+                plansToday:
+                  type: integer
+                plansWeek:
+                  type: integer
+                velocityLimits:
+                  type: object
+                  properties:
+                    maxDay: { type: integer }
+                    maxWeek: { type: integer }
+                    maxActive: { type: integer }
+                hasDelinquency:
+                  type: string
+            selectedProgram:
+              type: object
+              properties:
+                bnploffer: { type: integer }
+                programId: { type: string }
+                programName: { type: string }
+                repaymentSchedule:
+                  type: object
+                  properties:
+                    periodicity: { type: string }
+                    dayOfWeek: { nullable: true, type: integer }
+                    dayOfWeekName: { nullable: true, type: string }
+                    dayOfMonth: { nullable: true, type: integer }
+                    dayOfMonthName: { nullable: true, type: string }
+            offers:
+              type: array
+              items:
+                type: object
+                properties:
+                  optionId: { type: string }
+                  name: { type: string }
+                  installments: { type: integer }
+                  downpaymentRate: { type: number }
+                  downpaymentFixed: { nullable: true, type: number }
+                  downpaymentCalculated: { type: number }
+                  feeRate: { nullable: true, type: number }
+                  feeFixed: { nullable: true, type: number }
+                  holidayPeriod: { nullable: true, type: string }
+                  minAmount: { type: number }
+                  maxAmount: { type: number }
